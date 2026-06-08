@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aashritha Sanaboina — 3D Portfolio</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Three.js & Controls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #080c10;
+      --surface: #0d1117;
+      --card: #111820;
+      --border: #1e2d3d;
+      --accent: #00d4ff;
+      --accent2: #7c3aed;
+      --accent3: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --glow: 0 0 30px rgba(0,212,255,0.15);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 300;
+      cursor: none;
+      overflow: hidden; 
+    }
+
+    /* CUSTOM CURSOR */
+    .cursor {
+      width: 10px; height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transition: transform 0.1s;
+      mix-blend-mode: difference;
+    }
+    .cursor-ring {
+      width: 36px; height: 36px;
+      border: 1px solid rgba(0,212,255,0.5);
+      border-radius: 50%;
+      position: fixed;
+      pointer-events: none;
+      z-index: 9998;
+      transition: all 0.15s ease-out;
+      mix-blend-mode: difference;
+    }
+
+    /* NOISE OVERLAY */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 1000;
+      opacity: 0.4;
+    }
+
+    /* Glass UI Elements */
+    .glass-panel {
+      background: rgba(13, 17, 23, 0.6);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(30, 45, 61, 0.7);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      border-radius: 1.5rem;
+    }
+
+    .glow-border {
+      position: relative;
+    }
+    .glow-border::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(to right, rgba(0,212,255,0.4), rgba(124,58,237,0.4));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .hero-name span {
+      background: linear-gradient(135deg, var(--accent) 0%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Smooth fade for sections */
+    .section {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease, transform 0.5s ease;
+      width: 90%;
+      max-width: 1000px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+
+    .section.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .section.hidden-down {
+      transform: translate(-50%, -40%) scale(0.95);
+    }
+
+    .section.hidden-up {
+      transform: translate(-50%, -60%) scale(0.95);
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: rgba(0,212,255,0.3); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  </style>
+</head>
+<body class="bg-[#080c10] text-[#e2e8f0] overflow-hidden">
+  
+  <!-- 3D Canvas Container -->
+  <canvas id="canvas3d" class="fixed inset-0 z-0"></canvas>
+  
+  <!-- Custom Cursor -->
+  <div class="cursor" id="cursor"></div>
+  <div class="cursor-ring" id="cursorRing"></div>
+
+  <!-- Global UI (Nav) -->
+  <nav class="fixed top-0 left-0 right-0 z-50 p-6 flex justify-between items-center bg-[#080c10]/70 backdrop-blur-md border-b border-[#1e2d3d]">
+    <div class="nav-logo text-[#00d4ff] uppercase tracking-widest text-xs font-mono font-bold">AS // Portfolio</div>
+    <ul class="nav-links flex gap-8 list-none hidden md:flex">
+      <li><button onclick="goToSection(0)" class="nav-btn font-mono text-xs uppercase tracking-widest text-gray-400 hover:text-[#00d4ff] transition-colors pointer-events-auto">Home</button></li>
+      <li><button onclick="goToSection(1)" class="nav-btn font-mono text-xs uppercase tracking-widest text-gray-400 hover:text-[#00d4ff] transition-colors pointer-events-auto">Experience</button></li>
+      <li><button onclick="goToSection(2)" class="nav-btn font-mono text-xs uppercase tracking-widest text-gray-400 hover:text-[#00d4ff] transition-colors pointer-events-auto">Skills</button></li>
+      <li><button onclick="goToSection(3)" class="nav-btn font-mono text-xs uppercase tracking-widest text-gray-400 hover:text-[#00d4ff] transition-colors pointer-events-auto">Certifications</button></li>
+      <li><button onclick="goToSection(4)" class="nav-btn font-mono text-xs uppercase tracking-widest text-gray-400 hover:text-[#00d4ff] transition-colors pointer-events-auto">Acheivements</button></li>
+    </ul>
+    <!-- Navigation Buttons -->
+    <div class="flex gap-4">
+      <button id="prevBtn" onclick="prevSection()" class="px-4 py-2 border border-[#1e2d3d] rounded-full text-xs font-mono hover:border-[#00d4ff] hover:text-[#00d4ff] transition-all bg-[#111820]/80 pointer-events-auto">Prev</button>
+      <button id="nextBtn" onclick="nextSection()" class="px-4 py-2 border border-[#1e2d3d] rounded-full text-xs font-mono hover:border-[#00d4ff] hover:text-[#00d4ff] transition-all bg-[#00d4ff]/10 text-[#00d4ff] pointer-events-auto">Next</button>
+    </div>
+  </nav>
+
+  <!-- HTML Overlays Container (Fades in/out based on camera position) -->
+  <div id="ui-container" class="fixed inset-0 z-10 pointer-events-none flex items-center justify-center p-8 mt-16">
+    <!-- Populated by JS -->
+  </div>
+
+  <div class="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 text-center pointer-events-none">
+    <div id="scroll-hint" class="flex flex-col items-center gap-2 opacity-70 transition-opacity duration-1000">
+      <div class="font-mono text-[10px] tracking-widest uppercase text-gray-400">Scroll to Explore</div>
+      <div class="w-px h-12 bg-gradient-to-b from-[#00d4ff] to-transparent animate-pulse"></div>
+    </div>
+  </div>
+
+  <script>
+    // Data from the user's HTML
+    const portfolioData = {
+      internships: [
+        { role: 'Internship · Data Analyst', org: 'upDt', date: 'Oct 2025 — Dec 2025', points: ['Gained hands-on experience in data collection, cleaning, and preprocessing.', 'Applied statistical methods to identify trends and patterns.', 'Conducted exploratory data analysis to derive actionable insights.', 'Utilized visualization tools to present complex data in clear formats.'] },
+	{ role: 'Hackathon Finalist · AI & Cybersecurity Developer', org: 'HackSavvy 2025 – Mahatma Gandhi Institute of Technology (MGIT)', date: 'Mar 2025',points: ['Co-developed CyberGuard, an AI-powered identity verification platform aimed at combating fraudulent and deepfaked government identification documents.',
+    'Leveraged OpenCV for image preprocessing, feature extraction, and document analysis workflows.',
+    'Designed and trained a Convolutional Neural Network (CNN) to detect signs of image manipulation and deepfake-generated IDs.',
+    'Created a proof-of-concept solution for secure identity authentication in travel, verification, and compliance-focused environments.'
+  ]
+},
+        { role: 'Intern · AI/ML Growth', org: '3SKILL', date: 'Mar 2026 — May 2026', points: ['Successfully applied core AI/ML concepts to practical projects.', 'Gained hands-on experience in data preprocessing, model building, and evaluation.', 'Enhanced programming proficiency with Python and related ML libraries.'] },
+      ],
+      skills: {
+        hard: ['Cybersecurity', 'Digital Forensics', 'Incident Investigation', 'Generative AI', 'Prompt Engineering', 'Spring Boot', 'Workflow Automation', 'Data Analysis', 'Digital Marketing', 'Search Optimization', 'Google Analytics', 'SQL Databases', 'Python', 'Java', 'LangChain', 'LangGraph', 'Cloud Infrastructure', 'Product Management', 'Data Visualization'],
+        soft: ['Critical Thinking', 'Problem Solving', 'Analytical Reasoning', 'Creative Innovation', 'Technical Communication', 'Team Collaboration', 'Time Management', 'Continuous Learning', 'Leadership', 'Project Management']
+      },
+      certs: [
+  	{ issuer: 'Anthropic', name: 'Claude Code In Action', date: 'Feb 12, 2026', icon: '🤖' },
+  	{ issuer: 'Amazon', name: 'AWS Cloud Practitioner Essentials', date: 'Feb 10, 2026', icon: '☁️' },
+  	{ issuer: 'LangChain Academy', name: 'LangGraph Essentials', date: 'Oct 31, 2025', icon: '🔗' },
+  	{ issuer: 'LangChain Academy', name: 'LangChain Essentials', date: 'Oct 30, 2025', icon: '⛓️' },
+  	{ issuer: 'Accenture UK', name: 'Developer and Technology Job Simulation', date: 'Oct 18, 2025', icon: '💻' },
+  	{ issuer: 'Amazon', name: 'Introduction to Generative AI — Art of the Possible', date: 'Feb 28, 2026', icon: '✨' },
+  	{ issuer: 'Robert H. Smith School of Business', name: 'AI & Career Empowerment', date: 'Feb 2, 2026', icon: '🎓' },
+  	{ issuer: 'freeCodeCamp', name: 'Data Analysis With Python', date: 'Jan 24, 2026', icon: '🐍' },
+ 	{ issuer: 'Red Team Leaders', name: 'Digital Forensics & Incident Investigation', date: 'Feb 24, 2026', icon: '🔍' },
+  	{ issuer: 'Scaler Topics', name: 'Spring Boot Course', date: 'Feb 12, 2026', icon: '🍃' },
+  	{ issuer: 'Databricks', name: 'Generative AI Fundamentals', date: 'Feb 12, 2026', icon: '🧠' },
+  	{ issuer: 'Klaviyo Academy', name: 'Klaviyo Product', date: 'Jan 20, 2026', icon: '📧' },
+  	{ issuer: 'Cognitive Class', name: 'SQL & Relational Databases 101', date: 'Nov 9, 2025', icon: '🗃️' },
+  	{ issuer: 'Deloitte', name: 'Cyber Job Simulation', date: 'Aug 28, 2025', icon: '🛡️' },
+  	{ issuer: 'Deloitte', name: 'Data Analytics Job Simulation', date: 'Aug 23, 2025', icon: '📊' },
+  	{ issuer: 'Google', name: 'Gemini Certified Student', date: 'Nov 10, 2025', icon: '💎' },
+  	{ issuer: 'Google', name: 'AI Powered Performance Ads', date: 'Jan 20, 2026', icon: '📢' },
+  	{ issuer: 'Google', name: 'Google Analytics', date: 'Jan 5, 2026', icon: '📈' },
+  	{ issuer: 'HubSpot Academy', name: 'Digital Marketing', date: 'Feb 19, 2026', icon: '🎯' },
+  	{ issuer: 'HP Foundation', name: 'AI for Business Professionals', date: 'Apr 10, 2025', icon: '💼' },
+  	{ issuer: 'Infosys', name: 'Java Features', date: 'Nov 9, 2025', icon: '☕' },
+  	{ issuer: 'Intel', name: 'AI', date: 'Oct 4, 2025', icon: '⚡' },
+  	{ issuer: 'JP Morgan Chase & Co.', name: 'Software Engineering Job Simulation', date: 'Oct 5, 2025', icon: '🏦' },
+  	{ issuer: "Let's Upgrade", name: 'N8N Crash Course — Automate Your Life With AI', date: 'Sep 14, 2025', icon: '🔄' },
+  	{ issuer: "Let's Upgrade", name: 'Prompt Engineering Bootcamp', date: 'Sep 12, 2025', icon: '💬' },
+  	{ issuer: 'Nvidia', name: 'Building LLM Applications With Prompt Engineering', date: 'Oct 5, 2025', icon: '🎮' },
+  	{ issuer: 'One Road Map', name: 'Data Analyst', date: 'Feb 9, 2026', icon: '🗺️' },
+  	{ issuer: 'Oracle University', name: 'Generative AI Professional', date: 'Oct 3, 2025', icon: '🔮' },
+  	{ issuer: 'TATA', name: 'GenAI Powered Data Analytics Job Simulation', date: 'Aug 30, 2025', icon: '📉' },
+  	{ issuer: 'University of Helsinki', name: 'Elements of AI', date: 'Jan 15, 2026', icon: '🌍' },
+  	{ issuer: 'UpGrad', name: 'Fundamentals of Cybersecurity', date: 'Nov 13, 2025', icon: '🔐' }
+      ],
+      awards: [
+        { icon: '🏆', title: 'Valedictorian - IT Dept', sub: 'MGIT · 2024-2025' },
+        { icon: '🤖', title: 'Young Engineer Robotics Academy', sub: '2023 – 2024' },
+        { icon: '🛡️', title: 'DRDO Student Volunteer', sub: 'MGIT · Feb 28 – Mar 2, 2025' }
+      ]
+    };
+
+    // Generate UI Overlays
+    const uiContainer = document.getElementById('ui-container');
+
+    const sectionsHTML = [
+      // 0: Hero
+      `<div class="section" id="sec-0">
+        <div class="text-center">
+          <div class="inline-block px-4 py-1.5 border border-[#00d4ff]/30 rounded-full text-[#00d4ff] font-mono text-xs uppercase tracking-[0.2em] mb-6 glow-border animate-pulse shadow-[0_0_20px_rgba(0,212,255,0.2)] pointer-events-auto">⚡ B.Tech CSBS · MGIT · JNTUH</div>
+          <h1 class="hero-name font-['Bebas_Neue'] text-7xl md:text-9xl tracking-tight mb-4 pointer-events-auto drop-shadow-2xl">
+            Aashritha<br/><span>Sanaboina</span>
+          </h1>
+          <p class="text-[#64748b] tracking-widest uppercase text-sm md:text-base mb-4 pointer-events-auto">AI Enthusiast · Data Analyst · Cybersecurity · Product Manager</p>
+          <div class="inline-flex items-center gap-3 bg-[#00d4ff]/08 border border-[#00d4ff]/20 px-5 py-2 rounded-full mb-6">
+            <span class="font-mono text-[10px] text-[#64748b] uppercase tracking-widest">Current CGPA</span>
+            <span style="font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:#00d4ff;letter-spacing:0.05em;">9.75</span>
+          </div>
+          <div class="flex gap-4 justify-center flex-wrap">
+            <a href="tel:8019065165" class="px-5 py-2.5 rounded-full border border-[#1e2d3d] bg-[#111820]/80 font-mono text-sm hover:border-[#00d4ff] hover:text-[#00d4ff] hover:-translate-y-1 transition-all flex items-center gap-2 pointer-events-auto"><div class="w-1.5 h-1.5 rounded-full bg-[#00d4ff]"></div>+91 8019065165</a>
+            <a href="mailto:avab126411@gmail.com" class="px-5 py-2.5 rounded-full border border-[#1e2d3d] bg-[#111820]/80 font-mono text-sm hover:border-[#00d4ff] hover:text-[#00d4ff] hover:-translate-y-1 transition-all flex items-center gap-2 pointer-events-auto"><div class="w-1.5 h-1.5 rounded-full bg-[#00d4ff]"></div>avab126411@gmail.com</a>
+          </div>
+        </div>
+      </div>`,
+      // 1: Experience
+      `<div class="section" id="sec-1">
+        <div class="glass-panel p-8 md:p-12 w-full glow-border hover:-translate-y-1 transition-transform">
+          <div class="flex items-center gap-4 mb-8">
+            <span class="font-mono text-[#00d4ff] text-xs tracking-widest">01 ——</span>
+            <h2 class="font-['Bebas_Neue'] text-4xl tracking-wider">Experience</h2>
+          </div>
+          <div class="space-y-8 pl-4 border-l border-[#1e2d3d] relative">
+            ${portfolioData.internships.map(i => `
+              <div class="relative pl-6 hover:translate-x-2 transition-transform cursor-default">
+                <div class="absolute left-0 top-1.5 w-2 h-2 rounded-full bg-[#00d4ff] shadow-[0_0_10px_#00d4ff] -translate-x-[calc(100%+1rem)]"></div>
+                <div class="flex flex-wrap justify-between items-start mb-2 gap-2">
+                  <div>
+                    <div class="font-mono text-xs text-[#00d4ff] uppercase tracking-widest mb-1">${i.role}</div>
+                    <div class="font-['Bebas_Neue'] text-2xl tracking-wide">${i.org}</div>
+                  </div>
+                  <div class="font-mono text-[10px] text-[#64748b] border border-[#1e2d3d] px-3 py-1 rounded-full bg-[#111820] mt-1">${i.date}</div>
+                </div>
+                <ul class="space-y-2 mt-3">
+                  ${i.points.map(p => `
+                    <li class="text-sm text-[#e2e8f0]/70 flex items-start gap-2">
+                      <span class="text-[#00d4ff] mt-0.5 shrink-0">→</span>
+                      <span>${p}</span>
+                    </li>
+                  `).join('')}
+                </ul>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`,
+      // 2: Skills
+      `<div class="section" id="sec-2">
+        <div class="glass-panel p-8 md:p-12 w-full glow-border hover:-translate-y-1 transition-transform">
+          <div class="flex items-center gap-4 mb-8">
+            <span class="font-mono text-[#00d4ff] text-xs tracking-widest">02 ——</span>
+            <h2 class="font-['Bebas_Neue'] text-4xl tracking-wider">Skills & Tech Stack</h2>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+              <div class="font-mono text-[10px] text-[#00d4ff] uppercase tracking-[0.2em] mb-4 flex items-center gap-2">Hard Skills <div class="h-px bg-[#1e2d3d] flex-1"></div></div>
+              <div class="flex flex-wrap gap-2">
+                ${portfolioData.skills.hard.map(s => `<span class="text-xs px-3 py-1.5 rounded-full border border-[#1e2d3d] bg-white/5 hover:border-[#00d4ff] hover:text-[#00d4ff] hover:bg-[#00d4ff]/10 transition-all font-mono pointer-events-auto cursor-default hover:-translate-y-1">${s}</span>`).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="font-mono text-[10px] text-[#7c3aed] uppercase tracking-[0.2em] mb-4 flex items-center gap-2">Soft Skills <div class="h-px bg-[#1e2d3d] flex-1"></div></div>
+              <div class="flex flex-wrap gap-2">
+                ${portfolioData.skills.soft.map(s => `<span class="text-xs px-3 py-1.5 rounded-full border border-[#1e2d3d] bg-white/5 hover:border-[#7c3aed] hover:text-[#7c3aed] hover:bg-[#7c3aed]/10 transition-all font-mono pointer-events-auto cursor-default hover:-translate-y-1">${s}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`,
+      // 3: Certifications — ALL 30
+      `<div class="section" id="sec-3">
+        <div class="glass-panel p-8 md:p-12 w-full glow-border">
+          <div class="flex items-center gap-4 mb-8">
+            <span class="font-mono text-[#00d4ff] text-xs tracking-widest">03 ——</span>
+            <h2 class="font-['Bebas_Neue'] text-4xl tracking-wider">Certifications <span class="text-[#64748b] text-xl">(${portfolioData.certs.length} Total)</span></h2>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${portfolioData.certs.map(c => `
+              <div class="border border-[#1e2d3d] bg-[#111820]/50 rounded-xl p-3 flex gap-3 hover:border-[#00d4ff]/50 hover:-translate-y-0.5 transition-all group relative overflow-hidden pointer-events-auto cursor-default shadow-lg">
+                <div class="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-[#00d4ff] to-[#7c3aed] transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left"></div>
+                <div class="w-10 h-10 rounded-lg bg-[#00d4ff]/10 border border-[#00d4ff]/20 flex items-center justify-center text-lg shrink-0">${c.icon}</div>
+                <div class="min-w-0">
+                  <div class="font-mono text-[9px] text-[#00d4ff] uppercase tracking-widest mb-0.5">${c.issuer}</div>
+                  <div class="text-xs font-medium mb-0.5 leading-tight">${c.name}</div>
+                  <div class="font-mono text-[9px] text-[#64748b]">${c.date}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`,
+      // 4: Awards
+      `<div class="section" id="sec-4">
+        <div class="glass-panel p-8 md:p-12 w-full glow-border hover:-translate-y-1 transition-transform">
+          <div class="flex items-center gap-4 mb-8">
+            <span class="font-mono text-[#00d4ff] text-xs tracking-widest">04 ——</span>
+            <h2 class="font-['Bebas_Neue'] text-4xl tracking-wider">Achievements</h2>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            ${portfolioData.awards.map(a => `
+              <div class="border border-[#1e2d3d] bg-[#111820]/40 rounded-xl p-6 text-center hover:border-[#7c3aed]/50 hover:-translate-y-2 transition-all relative overflow-hidden group pointer-events-auto cursor-default">
+                <div class="absolute inset-0 bg-gradient-to-br from-[#00d4ff]/5 to-[#7c3aed]/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                <div class="text-4xl mb-4 pointer-events-none">${a.icon}</div>
+                <div class="font-['Bebas_Neue'] text-xl tracking-wide mb-2 pointer-events-none">${a.title}</div>
+                <div class="font-mono text-[10px] text-[#64748b] pointer-events-none">${a.sub}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`
+    ];
+
+    uiContainer.innerHTML = sectionsHTML.join('');
+
+    // Navigation Logic
+    let currentSection = 0;
+    const totalSections = sectionsHTML.length;
+    const sections = document.querySelectorAll('.section');
+
+    function updateUI() {
+      sections.forEach((sec, index) => {
+        sec.classList.remove('active', 'hidden-up', 'hidden-down');
+        if (index === currentSection) {
+          sec.classList.add('active');
+        } else if (index < currentSection) {
+          sec.classList.add('hidden-up');
+        } else {
+          sec.classList.add('hidden-down');
+        }
+      });
+      if (currentSection > 0) {
+        document.getElementById('scroll-hint').style.opacity = '0';
+      } else {
+        document.getElementById('scroll-hint').style.opacity = '0.7';
+      }
+    }
+
+    // Custom Cursor
+    const cursor = document.getElementById('cursor');
+    const ring = document.getElementById('cursorRing');
+    let mx = 0, my = 0, rx = 0, ry = 0;
+
+    document.addEventListener('mousemove', e => {
+      mx = e.clientX;
+      my = e.clientY;
+      cursor.style.left = (mx - 5) + 'px';
+      cursor.style.top = (my - 5) + 'px';
+    });
+
+    function animRing() {
+      rx += (mx - rx - 18) * 0.15;
+      ry += (my - ry - 18) * 0.15;
+      ring.style.left = rx + 'px';
+      ring.style.top = ry + 'px';
+      requestAnimationFrame(animRing);
+    }
+    animRing();
+
+    // --- THREE.JS Setup ---
+    const canvas = document.getElementById('canvas3d');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x080c10, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const waypoints = [
+      { coord: new THREE.Vector3(0, 0, 5), lookAt: new THREE.Vector3(0, 0, 0) },
+      { coord: new THREE.Vector3(15, 5, -10), lookAt: new THREE.Vector3(15, 0, -20) },
+      { coord: new THREE.Vector3(-15, -5, -30), lookAt: new THREE.Vector3(-15, 0, -40) },
+      { coord: new THREE.Vector3(20, 10, -50), lookAt: new THREE.Vector3(20, 0, -60) },
+      { coord: new THREE.Vector3(0, -10, -70), lookAt: new THREE.Vector3(0, 0, -80) },
+    ];
+
+    camera.position.copy(waypoints[0].coord);
+    camera.lookAt(waypoints[0].lookAt);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+    scene.add(ambientLight);
+    const pointLight1 = new THREE.PointLight(0x00d4ff, 2, 50);
+    const pointLight2 = new THREE.PointLight(0x7c3aed, 2, 50);
+    scene.add(pointLight1);
+    scene.add(pointLight2);
+
+    // Particles
+    const particlesGeometry = new THREE.BufferGeometry();
+    const particlesCount = 1500;
+    const posArray = new Float32Array(particlesCount * 3);
+    for(let i=0; i<particlesCount*3; i++) posArray[i] = (Math.random() - 0.5) * 150;
+    particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+    const particlesMaterial = new THREE.PointsMaterial({ size: 0.1, color: 0x00d4ff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending });
+    const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+    scene.add(particlesMesh);
+
+    // Nodes
+    const nodeGroup = new THREE.Group();
+    scene.add(nodeGroup);
+    waypoints.forEach((wp, i) => {
+      const geo = i === 0 ? new THREE.IcosahedronGeometry(2, 0) : new THREE.TorusGeometry(1.5, 0.4, 16, 100);
+      const mat = new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x00d4ff : 0x7c3aed, wireframe: true, transparent: true, opacity: 0.2 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(wp.lookAt);
+      nodeGroup.add(mesh);
+      const coreGeo = new THREE.SphereGeometry(0.5, 16, 16);
+      const coreMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x00d4ff : 0x7c3aed });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      mesh.add(coreMesh);
+    });
+
+    // Robot Guide
+    const guyGroup = new THREE.Group();
+    const headGeo = new THREE.BoxGeometry(0.6, 0.4, 0.5);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.1, metalness: 0.8 });
+    const head = new THREE.Mesh(headGeo, headMat);
+    head.position.y = 0.8;
+    guyGroup.add(head);
+    const visorGeo = new THREE.PlaneGeometry(0.5, 0.15);
+    const visorMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff, side: THREE.DoubleSide });
+    const visor = new THREE.Mesh(visorGeo, visorMat);
+    visor.position.set(0, 0.8, 0.26);
+    guyGroup.add(visor);
+    const bodyGeo = new THREE.CylinderGeometry(0.3, 0.2, 0.8, 16);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e2d3d, metalness: 0.5 });
+    const guyBody = new THREE.Mesh(bodyGeo, bodyMat);
+    guyBody.position.y = 0.2;
+    guyGroup.add(guyBody);
+    const thrusterGeo = new THREE.TorusGeometry(0.25, 0.05, 8, 24);
+    const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff });
+    const thruster = new THREE.Mesh(thrusterGeo, thrusterMat);
+    thruster.rotation.x = Math.PI / 2;
+    thruster.position.y = -0.3;
+    guyGroup.add(thruster);
+    scene.add(guyGroup);
+
+    const setGuyPosition = (index) => {
+      const wp = waypoints[index];
+      const offset = new THREE.Vector3(2, -1, -3);
+      const m = new THREE.Matrix4();
+      m.lookAt(wp.coord, wp.lookAt, new THREE.Vector3(0,1,0));
+      const targetPos = wp.coord.clone().add(offset.applyMatrix4(m).negate());
+      gsap.to(guyGroup.position, { x: targetPos.x, y: targetPos.y, z: targetPos.z, duration: 1.5, ease: "power3.inOut" });
+      gsap.to(guyGroup.rotation, { x: 0, y: Math.atan2(wp.coord.x - wp.lookAt.x, wp.coord.z - wp.lookAt.z), z: 0.1, duration: 1.5, ease: "power3.inOut" });
+    };
+    setGuyPosition(0);
+
+    window.goToSection = (index) => {
+      if (index < 0 || index >= totalSections) return;
+      currentSection = index;
+      updateUI();
+      const wp = waypoints[index];
+      gsap.to(camera.position, { x: wp.coord.x, y: wp.coord.y, z: wp.coord.z, duration: 2, ease: "power3.inOut" });
+      const startRot = camera.quaternion.clone();
+      camera.lookAt(wp.lookAt);
+      const endRot = camera.quaternion.clone();
+      camera.quaternion.copy(startRot);
+      gsap.to(camera.quaternion, {
+        x: endRot.x, y: endRot.y, z: endRot.z, w: endRot.w,
+        duration: 2, ease: "power3.inOut",
+        onUpdate: () => {
+          pointLight1.position.copy(camera.position).add(new THREE.Vector3(2, 2, 0));
+          pointLight2.position.copy(camera.position).add(new THREE.Vector3(-2, -2, 0));
+        }
+      });
+      setGuyPosition(index);
+    };
+
+    window.nextSection = () => goToSection((currentSection + 1) % totalSections);
+    window.prevSection = () => goToSection((currentSection - 1 + totalSections) % totalSections);
+
+    let isScrolling = false;
+    window.addEventListener('wheel', (e) => {
+      if (isScrolling) return;
+      const activeSec = document.querySelector('.section.active');
+      if (activeSec && activeSec.scrollHeight > activeSec.clientHeight) {
+        const isAtTop = activeSec.scrollTop === 0;
+        const isAtBottom = Math.ceil(activeSec.scrollTop) + activeSec.clientHeight >= activeSec.scrollHeight - 1;
+        if (!isAtTop && !isAtBottom) return;
+        if (isAtTop && e.deltaY < 0) { prevSection(); isScrolling = true; setTimeout(() => isScrolling = false, 1500); return; }
+        if (isAtBottom && e.deltaY > 0) { nextSection(); isScrolling = true; setTimeout(() => isScrolling = false, 1500); return; }
+        return;
+      }
+      isScrolling = true;
+      if(e.deltaY > 50) nextSection();
+      else if(e.deltaY < -50) prevSection();
+      setTimeout(() => isScrolling = false, 1500);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      nodeGroup.children.forEach((mesh, index) => {
+        mesh.rotation.y += 0.005 * (index % 2 === 0 ? 1 : -1);
+        mesh.rotation.x += 0.002;
+        mesh.position.y += Math.sin(t * 2 + index) * 0.005;
+      });
+      particlesMesh.rotation.y = t * 0.02;
+      head.position.y = 0.8 + Math.sin(t * 4) * 0.05;
+      guyGroup.position.y += Math.sin(t * 2) * 0.002;
+      visorMat.color.setHSL(0.55, 1, 0.5 + Math.sin(t * 5) * 0.2);
+      renderer.render(scene, camera);
+    }
+
+    updateUI();
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
